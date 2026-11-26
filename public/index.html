@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Copybook Studio · 集字字帖</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <header class="brand">
+      <h1>Copybook Studio</h1>
+      <p class="sub">真迹单字 · 本地生成 · 可打印</p>
+    </header>
+
+    <section class="field">
+      <label for="text">输入文字</label>
+      <textarea id="text" rows="7" spellcheck="false">天地玄黄，宇宙洪荒。日月盈昃，辰宿列张。寒来暑往，秋收冬藏。</textarea>
+      <p class="hint">标点自动跳过（字库只有书法单字，没有标点写法）</p>
+    </section>
+
+    <section class="field">
+      <label>排版方向</label>
+      <div class="segmented" id="direction">
+        <button data-value="vertical" class="on">竖排</button>
+        <button data-value="horizontal">横排</button>
+      </div>
+    </section>
+
+    <section class="field">
+      <label>格线</label>
+      <div class="segmented" id="grid">
+        <button data-value="tian" class="on">田字格</button>
+        <button data-value="mi">米字格</button>
+        <button data-value="none">无格</button>
+      </div>
+    </section>
+
+    <section class="field">
+      <label for="font">字体</label>
+      <select id="font">
+        <option value="">加载中…</option>
+      </select>
+      <p class="hint" id="fontHint">每种字体只覆盖它自己出现过的字；没有的字留空，不混用别的字体。</p>
+    </section>
+
+    <section class="field">
+      <label class="check">
+        <input type="checkbox" id="kaiFallback" checked />
+        <span>行书缺字时用楷书补</span>
+      </label>
+      <p class="hint">关掉后只剩行书字形，缺的字全部留空，帖子里不会混入楷书。</p>
+    </section>
+
+    <section class="field">
+      <label>字号 <span class="val" id="cellVal">45 mm</span></label>
+      <input type="range" id="cellMM" min="30" max="90" step="1" value="45" />
+    </section>
+
+    <section class="field">
+      <label>每行字数 <span class="val" id="perLineVal">4</span></label>
+      <input type="range" id="perLine" min="2" max="12" step="1" value="4" />
+    </section>
+
+    <section class="field">
+      <label>页面尺寸</label>
+      <select id="pageSize">
+        <option value="A4">A4（210 × 297 mm）</option>
+      </select>
+    </section>
+
+    <div class="actions">
+      <button id="generate" class="primary">生成字帖</button>
+      <button id="export" class="ghost" disabled>导出 PDF</button>
+    </div>
+
+    <section class="field missing" id="missingBox" hidden>
+      <h3>缺字 <span id="missingCount"></span></h3>
+      <p class="hint">以下汉字在字库里没有对应真迹，已在字帖中留空，未做任何补字或替代。</p>
+      <div class="missing-list" id="missingList"></div>
+    </section>
+
+    <footer class="lib" id="libInfo"></footer>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-head">
+      <div class="page-nav">
+        <button id="prevPage" disabled>‹</button>
+        <span id="pageLabel">—</span>
+        <button id="nextPage" disabled>›</button>
+      </div>
+      <div class="stat" id="statLine"></div>
+    </div>
+    <div class="paper-wrap" id="paperWrap">
+      <div class="empty">点击「生成字帖」</div>
+    </div>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

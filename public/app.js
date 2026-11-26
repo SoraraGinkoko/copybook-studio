@@ -1,0 +1,256 @@
+// 前端：调 /api/layout 拿排版结果，按坐标画预览；导出走 /api/pdf。
+const state = {
+  options: {
+    direction: 'vertical',
+    grid: 'tian',
+    cellMM: 45,
+    perLine: 4,
+    pageSize: 'A4',
+    script: '楷书',
+    work: '',
+    kaiFallback: true,
+  },
+  layout: null,
+  page: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- 分段控件 ----------
+function bindSegmented(id, key) {
+  const box = $(id);
+  box.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    [...box.children].forEach((b) => b.classList.toggle('on', b === btn));
+    state.options[key] = btn.dataset.value;
+  });
+}
+bindSegmented('direction', 'direction');
+bindSegmented('grid', 'grid');
+
+$('cellMM').addEventListener('input', (e) => {
+  state.options.cellMM = Number(e.target.value);
+  $('cellVal').textContent = `${e.target.value} mm`;
+});
+$('perLine').addEventListener('input', (e) => {
+  state.options.perLine = Number(e.target.value);
+  $('perLineVal').textContent = e.target.value;
+});
+$('pageSize').addEventListener('change', (e) => {
+  state.options.pageSize = e.target.value;
+});
+
+// ---------- 预览 ----------
+function paperSizePx(page) {
+  const wrap = $('paperWrap');
+  const availW = wrap.clientWidth - 52;
+  const availH = wrap.clientHeight - 52;
+  const ratio = page.width / page.height;
+  const w = Math.min(availW, availH * ratio);
+  const h = w / ratio;
+  return { w: Math.max(200, w), h: Math.max(280, h) };
+}
+
+function renderPage() {
+  const layout = state.layout;
+  const wrap = $('paperWrap');
+  wrap.innerHTML = '';
+  if (!layout) return;
+
+  const { w, h } = paperSizePx(layout.page);
+  const paper = document.createElement('div');
+  paper.className = 'page';
+  paper.style.width = `${w}px`;
+  paper.style.height = `${h}px`;
+
+  const sx = w / layout.page.width;
+  const sy = h / layout.page.height;
+
+  // 整页网格（缺字处也留格）
+  if (layout.grid.type !== 'none' && layout.grid.rects) {
+    for (const rect of layout.grid.rects) {
+      const g = document.createElement('div');
+      g.className = `cell grid-${layout.grid.type}`;
+      g.style.left = `${rect.x * sx}px`;
+      g.style.top = `${(layout.page.height - rect.y - rect.h) * sy}px`;
+      g.style.width = `${rect.w * sx}px`;
+      g.style.height = `${rect.h * sy}px`;
+      paper.appendChild(g);
+    }
+  }
+
+  for (const cell of layout.cells.filter((c) => c.page === state.page)) {
+    const el = document.createElement('div');
+    el.className = 'cell';
+    if (!cell.image) el.classList.add('missing');
+    el.style.left = `${cell.x * sx}px`;
+    el.style.top = `${(layout.page.height - cell.y - cell.h) * sy}px`;
+    el.style.width = `${cell.w * sx}px`;
+    el.style.height = `${cell.h * sy}px`;
+    el.title = cell.image
+      ? `${cell.char} · ${cell.work}${cell.generated ? '（AI 生成）' : ''}`
+      : `${cell.char}（字库缺失）`;
+    if (cell.generated) el.classList.add('generated');
+
+    if (cell.image) {
+      const img = document.createElement('img');
+      // 带版本号的 URL：重新生成字库后不会吃到浏览器旧图
+      img.src = `/${cell.image}${layout.version ? `?v=${layout.version}` : `?t=${Date.now()}`}`;
+      img.alt = cell.char;
+      img.loading = 'eager';
+      el.appendChild(img);
+    }
+    paper.appendChild(el);
+  }
+
+  wrap.appendChild(paper);
+
+  $('pageLabel').textContent = `${state.page + 1} / ${layout.pages}`;
+  $('prevPage').disabled = state.page <= 0;
+  $('nextPage').disabled = state.page >= layout.pages - 1;
+}
+
+function renderMissing(layout) {
+  const box = $('missingBox');
+  if (!layout.missing.length) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  $('missingCount').textContent = `（${layout.missing.length} 字）`;
+  $('missingList').innerHTML = layout.missing
+    .map((c) => `<span title="字库缺失">${c}</span>`)
+    .join('');
+}
+
+function renderStat(layout) {
+  const found = layout.cells.filter((c) => c.image).length;
+  const pct = layout.totalChars ? Math.round((found / layout.totalChars) * 100) : 0;
+  const dpi = layout.effectiveDpi || 0;
+  const warn = dpi && dpi < 120 ? ' ⚠' : '';
+  const dpiText = dpi ? ` · 打印 ${dpi} dpi${warn}` : '';
+  $('statLine').textContent =
+    `${layout.totalChars} 字 · ${layout.pages} 页 · 命中 ${found} 字（${pct}%）${dpiText}`;
+  $('statLine').title = dpi
+    ? `字形原始像素约 ${layout.glyphPxMedian}px，按当前字号打印约为 ${dpi} dpi；低于 120 dpi 建议调小字号。`
+    : '';
+}
+
+// ---------- 生成 ----------
+async function generate() {
+  const btn = $('generate');
+  btn.disabled = true;
+  btn.textContent = '生成中…';
+  try {
+    const res = await fetch('/api/layout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: $('text').value, options: state.options }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    state.layout = await res.json();
+    state.page = 0;
+    renderPage();
+    renderMissing(state.layout);
+    renderStat(state.layout);
+    $('export').disabled = state.layout.cells.length === 0;
+  } catch (err) {
+    alert('生成失败：' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '生成字帖';
+  }
+}
+
+async function exportPdf() {
+  const btn = $('export');
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '导出中…';
+  try {
+    const res = await fetch('/api/pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: $('text').value, options: state.options }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'copybook.pdf';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (err) {
+    alert('导出失败：' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+$('generate').addEventListener('click', generate);
+$('export').addEventListener('click', exportPdf);
+$('prevPage').addEventListener('click', () => { if (state.page > 0) { state.page--; renderPage(); } });
+$('nextPage').addEventListener('click', () => {
+  if (state.layout && state.page < state.layout.pages - 1) { state.page++; renderPage(); }
+});
+window.addEventListener('resize', () => { if (state.layout) renderPage(); });
+
+// ---------- 字体（按书体 / 具体作品）----------
+function applyFontValue(value) {
+  if (value === 'auto') {
+    // 不限定书体/作品，按库内优先级取：行书各帖 > 楷书
+    state.options.script = '';
+    state.options.work = '';
+  } else if (value.startsWith('work:')) {
+    state.options.work = value.slice(5);
+    state.options.script = '';
+  } else {
+    state.options.script = value.slice(7);
+    state.options.work = '';
+  }
+}
+
+$('font').addEventListener('change', (e) => {
+  applyFontValue(e.target.value);
+  if (state.layout) generate();
+});
+
+$('kaiFallback').addEventListener('change', (e) => {
+  state.options.kaiFallback = e.target.checked;
+  if (state.layout) generate();
+});
+
+async function loadFonts() {
+  const s = await fetch('/api/stats').then((r) => r.json());
+  const sel = $('font');
+  const byScript = {};
+  for (const w of s.works) (byScript[w.script] ||= []).push(w);
+
+  const opts = [{ value: 'auto', label: '行书优先（缺失才用楷书）' }];
+  for (const [script, works] of Object.entries(byScript)) {
+    const total = works.reduce((a, b) => a + b.n, 0);
+    const chars = new Set();
+    opts.push({ value: `script:${script}`, label: `${script} · 全部（${total} 字）` });
+    for (const w of works.sort((a, b) => b.n - a.n)) {
+      opts.push({ value: `work:${w.work}`, label: `${script} · ${w.work}（${w.n} 字）` });
+    }
+  }
+  sel.innerHTML = opts.map((o) => `<option value="${o.value}">${o.label}</option>`).join('');
+  applyFontValue(sel.value);
+
+  const works = s.works.map((w) => `${w.work} ${w.n}`).join(' · ');
+  $('libInfo').innerHTML =
+    `字形库：<b>${s.glyphs}</b> 个字形 / <b>${s.chars}</b> 个汉字<br>${works}<br>` +
+    `书体：${s.scripts.map((x) => `${x.script}（${x.chars} 字）`).join('、')}｜墨迹 · 拓本`;
+  $('fontHint').textContent = '每种字体只覆盖它自己出现过的字；没有的字留空，不混用别的字体。';
+}
+
+// 打开页面：先取字体列表，再按默认设置生成一次
+loadFonts()
+  .catch(() => {
+    $('font').innerHTML = '<option value="script:楷书">楷书 · 全部</option>';
+  })
+  .finally(generate);
+

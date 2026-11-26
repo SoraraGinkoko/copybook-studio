@@ -1,0 +1,183 @@
+// 本地字帖服务：零框架，原生 http。
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { GlyphDatabase } = require('./lib/glyphdb');
+const { buildLayout, DEFAULTS } = require('./lib/layout');
+const { renderPdf } = require('./lib/pdf');
+
+const ROOT = __dirname;
+const PUBLIC = path.join(ROOT, 'public');
+const DATA = path.join(ROOT, 'data');
+const PID_FILE = path.join(ROOT, '.server.pid');
+const PORT = Number(process.env.PORT || 5180);
+
+function openBrowser() {
+  if (process.env.ZITIE_OPEN !== '1') return;
+  try {
+    const { spawn } = require('child_process');
+    spawn('cmd', ['/c', 'start', '', `http://127.0.0.1:${PORT}`], {
+      detached: true,
+      stdio: 'ignore',
+    }).unref();
+  } catch (e) {
+    console.log('（自动打开浏览器失败，请手动访问上面的地址）');
+  }
+}
+
+let pidOwned = false;
+
+function cleanupPid() {
+  // 只有真正写出过 pid 文件的实例才有权删除它，
+  // 否则"端口被占用"后退出的一次性实例会把正在运行的实例的记录删掉
+  if (!pidOwned) return;
+  try { fs.unlinkSync(PID_FILE); } catch (e) { /* 已经没了 */ }
+}
+
+const db = new GlyphDatabase();
+
+// 每次重新生成字库都会变；前端拿它做图片 URL 的缓存键
+const BUILD = String(Math.floor(fs.statSync(path.join(DATA, 'glyphs.db')).mtimeMs));
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.json': 'application/json; charset=utf-8',
+};
+
+function send(res, status, body, type = 'application/json; charset=utf-8') {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 2 * 1024 * 1024) { reject(new Error('payload too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch (e) { reject(new Error('invalid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function serveFile(res, req, file, { immutable = false } = {}) {
+  fs.stat(file, (err, st) => {
+    if (err) return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+
+    // 字形图常被重新生成（换底、修透明），用 ETag 强制每回复验，避免浏览器吃旧图
+    const etag = `"${st.size}-${Math.floor(st.mtimeMs)}"`;
+    const cache = immutable ? 'max-age=3600' : 'no-cache';
+    if (!immutable && req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': cache });
+      return res.end();
+    }
+
+    fs.readFile(file, (e2, buf) => {
+      if (e2) return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Length': buf.length,
+        'Cache-Control': cache,
+        ETag: etag,
+        'Last-Modified': st.mtime.toUTCString(),
+      });
+      res.end(buf);
+    });
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const p = decodeURIComponent(url.pathname);
+
+  try {
+    if (p === '/') return serveFile(res, req, path.join(PUBLIC, 'index.html'), { immutable: true });
+
+    if (p === '/api/stats') {
+      return send(res, 200, JSON.stringify(db.stats()));
+    }
+
+    if (p === '/api/layout' && req.method === 'POST') {
+      const body = await readBody(req);
+      const layout = buildLayout(body.text || '', body.options || {}, db);
+      layout.version = BUILD;
+      return send(res, 200, JSON.stringify(layout));
+    }
+
+    // 供关闭脚本调用：无论进程权限如何，服务自己退出
+    if (p === '/api/shutdown' && req.method === 'POST') {
+      send(res, 200, JSON.stringify({ ok: true, pid: process.pid }));
+      console.log('收到关闭请求，正在退出…');
+      setTimeout(() => { cleanupPid(); process.exit(0); }, 100);
+      return;
+    }
+
+    if (p === '/api/pdf' && req.method === 'POST') {
+      const body = await readBody(req);
+      const layout = buildLayout(body.text || '', body.options || {}, db);
+      const pdf = await renderPdf(layout, { title: body.title });
+      res.writeHead(200, {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `inline; filename="zitie-${Date.now()}.pdf"`,
+        'Content-Length': pdf.length,
+      });
+      return res.end(pdf);
+    }
+
+    // 字形图片（每回复验，换图后立刻生效）
+    if (p.startsWith('/glyphs/')) {
+      const file = path.join(DATA, p.replace(/^\/+/, ''));
+      if (!file.startsWith(DATA)) return send(res, 403, 'forbidden', 'text/plain');
+      return serveFile(res, req, file);
+    }
+
+    // 静态资源
+    const file = path.join(PUBLIC, p.replace(/^\/+/, ''));
+    if (file.startsWith(PUBLIC)) return serveFile(res, req, file, { immutable: true });
+
+    return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
+  } catch (err) {
+    console.error(err);
+    return send(res, 500, JSON.stringify({ error: String(err.message || err) }));
+  }
+});
+
+// 端口被占用 = 已经有一个实例在跑，不重复启动
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.log(`端口 ${PORT} 已经被占用，服务应该已经在运行了。`);
+    openBrowser();
+    process.exit(0);
+  }
+  console.error(err);
+  process.exit(1);
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  fs.writeFileSync(PID_FILE, String(process.pid), 'utf8');
+  pidOwned = true;
+  const s = db.stats();
+  console.log(`Copybook Studio → http://127.0.0.1:${PORT}`);
+  console.log(`字形库：${s.glyphs} 个字形，覆盖 ${s.chars} 个汉字`);
+  for (const w of s.works) console.log(`  · ${w.work}: ${w.n}`);
+  console.log(`默认排版：${JSON.stringify(DEFAULTS)}`);
+
+  // 双击 bat 启动时自动开浏览器（手动 node server.js 不会开）
+  openBrowser();
+});
+
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => { cleanupPid(); process.exit(0); });
+}
+process.on('exit', cleanupPid);

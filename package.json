@@ -1,0 +1,15 @@
+{
+  "name": "copybook-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "书法集字字帖生成器：扫描切字 → 字库 → A4 排版 → PDF（本地运行）",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "opencc-js": "^1.4.2",
+    "pdf-lib": "^1.17.1"
+  }
+}

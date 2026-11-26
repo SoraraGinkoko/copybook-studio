@@ -1,0 +1,23 @@
+# ä¾èµ–
+node_modules/
+package-lock.json
+
+# è¿è¡Œæ—¶
+.server.pid
+*.log
+
+# Python ç¼“å­˜
+__pycache__/
+*.pyc
+.venv/
+
+# ç³»ç»Ÿæ–‡ä»¶
+Thumbs.db
+.DS_Store
+
+# npm »º´æ
+.npm-cache/
+
+# ¾ÉÊı¾İ¿â£¨ÒÑ±» library.db È¡´ú£©
+data/glyphs.db
+_data_backup_glyphs/
