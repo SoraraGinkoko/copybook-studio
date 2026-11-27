@@ -242,20 +242,15 @@ button.ghost:disabled { opacity: .45; cursor: not-allowed; }
   background-size: 100% 100%;
 }
 
+/* 格线用 SVG 画，才能画出真正的虚线（CSS 渐变只能画实线） */
 .grid-tian {
-  background-image:
-    linear-gradient(to right, transparent calc(50% - .5px), #cfc6b8 calc(50% - .5px), #cfc6b8 calc(50% + .5px), transparent calc(50% + .5px)),
-    linear-gradient(to bottom, transparent calc(50% - .5px), #cfc6b8 calc(50% - .5px), #cfc6b8 calc(50% + .5px), transparent calc(50% + .5px));
-  box-shadow: inset 0 0 0 1px #bfb4a3;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Crect x='0.4' y='0.4' width='99.2' height='99.2' fill='none' stroke='%23b8ac9a' stroke-width='0.8' stroke-dasharray='3 2.4'/%3E%3Cline x1='50' y1='0' x2='50' y2='100' stroke='%23d3cabb' stroke-width='0.6' stroke-dasharray='1.4 3'/%3E%3Cline x1='0' y1='50' x2='100' y2='50' stroke='%23d3cabb' stroke-width='0.6' stroke-dasharray='1.4 3'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
 }
 
 .grid-mi {
-  background-image:
-    linear-gradient(to right, transparent calc(50% - .5px), #cfc6b8 calc(50% - .5px), #cfc6b8 calc(50% + .5px), transparent calc(50% + .5px)),
-    linear-gradient(to bottom, transparent calc(50% - .5px), #cfc6b8 calc(50% - .5px), #cfc6b8 calc(50% + .5px), transparent calc(50% + .5px)),
-    linear-gradient(45deg, transparent calc(50% - .5px), #ded6c9 calc(50% - .5px), #ded6c9 calc(50% + .5px), transparent calc(50% + .5px)),
-    linear-gradient(-45deg, transparent calc(50% - .5px), #ded6c9 calc(50% - .5px), #ded6c9 calc(50% + .5px), transparent calc(50% + .5px));
-  box-shadow: inset 0 0 0 1px #bfb4a3;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Crect x='0.4' y='0.4' width='99.2' height='99.2' fill='none' stroke='%23b8ac9a' stroke-width='0.8' stroke-dasharray='3 2.4'/%3E%3Cline x1='50' y1='0' x2='50' y2='100' stroke='%23d3cabb' stroke-width='0.6' stroke-dasharray='1.4 3'/%3E%3Cline x1='0' y1='50' x2='100' y2='50' stroke='%23d3cabb' stroke-width='0.6' stroke-dasharray='1.4 3'/%3E%3Cline x1='0' y1='0' x2='100' y2='100' stroke='%23ddd5c8' stroke-width='0.5' stroke-dasharray='1.2 3.6'/%3E%3Cline x1='0' y1='100' x2='100' y2='0' stroke='%23ddd5c8' stroke-width='0.5' stroke-dasharray='1.2 3.6'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
 }
 
 .cell img {
@@ -295,3 +290,38 @@ button.ghost:disabled { opacity: .45; cursor: not-allowed; }
 /* 复选行 */
 .field .check { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: normal; }
 .field .check input { width: auto; margin: 0; }
+
+/* 载入常用字：一行小控件 */
+.quick { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.quick .mini {
+  flex: 0 0 auto; padding: 5px 10px; font-size: 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+}
+.quick .mini:hover { border-color: var(--ink); }
+.quick .mini:disabled { opacity: .6; cursor: default; }
+.quick input[type="number"] {
+  width: 68px; padding: 5px 8px; font-size: 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink);
+}
+.hint.inline { margin: 0; flex: 1 1 auto; }
+.segmented button { white-space: nowrap; }
+
+/* 变体选择 */
+.variants h3 { margin: 0 0 6px; font-size: 13px; }
+.variant-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; max-height: 320px; overflow-y: auto; }
+.variant {
+  position: relative; border: 1px solid var(--line-soft); border-radius: 8px;
+  background: #fff; cursor: pointer; padding: 4px; display: flex; flex-direction: column; align-items: center;
+}
+.variant:hover { border-color: var(--ink); }
+.variant.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.variant.off { opacity: .35; }
+.variant img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.variant .vtag { font-size: 10px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.variant .vx {
+  position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; line-height: 1;
+  border: none; border-radius: 50%; background: rgba(0,0,0,.06); color: var(--ink-soft);
+  font-size: 11px; cursor: pointer; padding: 0;
+}
+.variant .vx:hover { background: var(--accent); color: #fff; }
+.cell { cursor: pointer; }

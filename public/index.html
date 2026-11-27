@@ -17,22 +17,37 @@
     <section class="field">
       <label for="text">输入文字</label>
       <textarea id="text" rows="7" spellcheck="false">天地玄黄，宇宙洪荒。日月盈昃，辰宿列张。寒来暑往，秋收冬藏。</textarea>
+      <div class="quick">
+        <button id="loadCommon" class="mini">载入常用字</button>
+        <input id="commonN" type="number" min="20" max="800" step="20" value="100" title="载入多少个常用字" />
+        <span class="hint inline">按字频排序，只取字库里真有的</span>
+      </div>
       <p class="hint">标点自动跳过（字库只有书法单字，没有标点写法）</p>
     </section>
 
     <section class="field">
+      <label>练习方式</label>
+      <div class="segmented" id="mode">
+        <button data-value="copy" class="on">临写（范字＋空格）</button>
+        <button data-value="grid">整篇排列</button>
+      </div>
+      <p class="hint" id="modeHint">左格印范字，右边留空格自己写。钢笔用 15–20mm。</p>
+    </section>
+
+    <section class="field" id="directionField" hidden>
       <label>排版方向</label>
       <div class="segmented" id="direction">
         <button data-value="vertical" class="on">竖排</button>
         <button data-value="horizontal">横排</button>
       </div>
+      <p class="hint">只对「整篇排列」有效。</p>
     </section>
 
     <section class="field">
       <label>格线</label>
       <div class="segmented" id="grid">
-        <button data-value="tian" class="on">田字格</button>
-        <button data-value="mi">米字格</button>
+        <button data-value="tian">田字格</button>
+        <button data-value="mi" class="on">米字格</button>
         <button data-value="none">无格</button>
       </div>
     </section>
@@ -54,11 +69,18 @@
     </section>
 
     <section class="field">
-      <label>字号 <span class="val" id="cellVal">45 mm</span></label>
-      <input type="range" id="cellMM" min="30" max="90" step="1" value="45" />
+      <label>字号 <span class="val" id="cellVal">18 mm</span></label>
+      <input type="range" id="cellMM" min="10" max="90" step="1" value="18" />
+      <p class="hint">钢笔练习 15–20mm；毛笔临帖 45–70mm。</p>
     </section>
 
-    <section class="field">
+    <section class="field" id="copyColsField">
+      <label>每行格数 <span class="val" id="copyColsVal">7</span></label>
+      <input type="range" id="copyCols" min="3" max="14" step="1" value="7" />
+      <p class="hint">含最左边的范字格。7 格 = 1 个范字 + 6 个空格。</p>
+    </section>
+
+    <section class="field" id="perLineField" hidden>
       <label>每行字数 <span class="val" id="perLineVal">4</span></label>
       <input type="range" id="perLine" min="2" max="12" step="1" value="4" />
     </section>
@@ -74,6 +96,17 @@
       <button id="generate" class="primary">生成字帖</button>
       <button id="export" class="ghost" disabled>导出 PDF</button>
     </div>
+
+    <section class="field variants" id="variantBox">
+      <h3>选字 <span id="variantChar"></span><span id="variantCount" class="val"></span></h3>
+      <div class="quick">
+        <input id="variantInput" type="text" maxlength="1" placeholder="输入一个字" />
+        <button id="variantLoad" class="mini">查看这个字的所有版本</button>
+      </div>
+      <p class="hint" id="variantHint">点预览里的任意一个字，也能打开它的全部版本。</p>
+      <div class="variant-grid" id="variantGrid"></div>
+      <button id="clearPrefer" class="mini" hidden>恢复自动选择</button>
+    </section>
 
     <section class="field missing" id="missingBox" hidden>
       <h3>缺字 <span id="missingCount"></span></h3>

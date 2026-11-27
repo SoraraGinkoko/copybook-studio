@@ -1,12 +1,14 @@
 // 前端：调 /api/layout 拿排版结果，按坐标画预览；导出走 /api/pdf。
 const state = {
   options: {
+    mode: 'copy',
+    copyCols: 7,
     direction: 'vertical',
-    grid: 'tian',
-    cellMM: 45,
+    grid: 'mi',
+    cellMM: 18,
     perLine: 4,
     pageSize: 'A4',
-    script: '楷书',
+    script: '',
     work: '',
     kaiFallback: true,
   },
@@ -28,10 +30,28 @@ function bindSegmented(id, key) {
 }
 bindSegmented('direction', 'direction');
 bindSegmented('grid', 'grid');
+bindSegmented('mode', 'mode');
+
+// 临写模式隐藏「每行字数」和「排版方向」，整篇模式隐藏「每行格数」
+function syncModeFields() {
+  const copy = state.options.mode === 'copy';
+  $('copyColsField').hidden = !copy;
+  $('perLineField').hidden = copy;
+  $('directionField').hidden = copy;
+  $('modeHint').textContent = copy
+    ? '左格印范字，右边留空格自己写。钢笔用 15–20mm。'
+    : '按输入顺序铺满整页，适合通篇临摹或对照。';
+}
+syncModeFields();
+$('mode').addEventListener('click', syncModeFields);
 
 $('cellMM').addEventListener('input', (e) => {
   state.options.cellMM = Number(e.target.value);
   $('cellVal').textContent = `${e.target.value} mm`;
+});
+$('copyCols').addEventListener('input', (e) => {
+  state.options.copyCols = Number(e.target.value);
+  $('copyColsVal').textContent = e.target.value;
 });
 $('perLine').addEventListener('input', (e) => {
   state.options.perLine = Number(e.target.value);
@@ -39,6 +59,25 @@ $('perLine').addEventListener('input', (e) => {
 });
 $('pageSize').addEventListener('change', (e) => {
   state.options.pageSize = e.target.value;
+});
+
+// 载入常用字：按字频排序，只取字库里真有的字
+$('loadCommon').addEventListener('click', async () => {
+  const n = Math.max(1, Number($('commonN').value) || 100);
+  const btn = $('loadCommon');
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '载入中…';
+  try {
+    const r = await fetch(`/api/common?n=${n}`).then((x) => x.json());
+    $('text').value = r.chars;
+    btn.textContent = `已载入 ${r.found} 字`;
+    if (state.layout) generate();
+  } catch (err) {
+    btn.textContent = '加载失败';
+  } finally {
+    setTimeout(() => { btn.textContent = label; btn.disabled = false; }, 1200);
+  }
 });
 
 // ---------- 预览 ----------
@@ -101,6 +140,7 @@ function renderPage() {
       img.loading = 'eager';
       el.appendChild(img);
     }
+    el.addEventListener('click', () => openVariants(cell.char));
     paper.appendChild(el);
   }
 
@@ -110,6 +150,100 @@ function renderPage() {
   $('prevPage').disabled = state.page <= 0;
   $('nextPage').disabled = state.page >= layout.pages - 1;
 }
+
+// ---------- 变体选择 ----------
+let variantChar = '';
+
+async function openVariants(char) {
+  if (!char) return;
+  variantChar = char;
+  const grid = $('variantGrid');
+  $('variantChar').textContent = `「${char}」`;
+  $('variantCount').textContent = '加载中…';
+  grid.innerHTML = '';
+  $('clearPrefer').hidden = true;
+
+  let data;
+  try {
+    data = await fetch(`/api/variants?char=${encodeURIComponent(char)}`).then((r) => r.json());
+  } catch {
+    $('variantCount').textContent = '加载失败';
+    return;
+  }
+
+  const items = data.items || [];
+  $('variantCount').textContent = items.length ? `共 ${items.length} 版` : '字库没有这个字';
+  $('clearPrefer').hidden = data.preferred == null;
+  if (!items.length) {
+    grid.innerHTML = '';
+    return;
+  }
+
+  for (const it of items) {
+    const card = document.createElement('div');
+    card.className = 'variant' + (it.disabled ? ' off' : '') + (it.preferred ? ' on' : '');
+    card.title = `${it.work}${it.page ? ` · 第 ${it.page} 页` : ''}`;
+
+    const pic = document.createElement('img');
+    pic.src = `/${it.image}`;
+    pic.alt = it.char;
+    pic.loading = 'lazy';
+    card.appendChild(pic);
+
+    const tag = document.createElement('span');
+    tag.className = 'vtag';
+    tag.textContent = it.work;
+    card.appendChild(tag);
+
+    const x = document.createElement('button');
+    x.className = 'vx';
+    x.type = 'button';
+    x.textContent = it.disabled ? '↺' : '✕';
+    x.title = it.disabled ? '恢复这一版' : '永久排除这一版';
+    x.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await postPrefs({ action: 'disable', id: it.id, on: !it.disabled });
+      openVariants(char);
+      if (state.layout) generate();
+    });
+    card.appendChild(x);
+
+    card.addEventListener('click', async () => {
+      await postPrefs({ action: 'prefer', char, id: it.id });
+      openVariants(char);
+      if (state.layout) generate();
+    });
+
+    grid.appendChild(card);
+  }
+}
+
+async function postPrefs(body) {
+  return fetch('/api/prefs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then((r) => r.json());
+}
+
+$('clearPrefer').addEventListener('click', async () => {
+  if (!variantChar) return;
+  await postPrefs({ action: 'prefer', char: variantChar, id: null });
+  openVariants(variantChar);
+  if (state.layout) generate();
+});
+
+// 手动查看某个字的版本
+$('variantLoad').addEventListener('click', () => {
+  const ch = ($('variantInput').value || '').trim();
+  if (ch) openVariants(ch[0]);
+});
+$('variantInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const ch = (e.target.value || '').trim();
+    if (ch) openVariants(ch[0]);
+  }
+});
 
 function renderMissing(layout) {
   const box = $('missingBox');

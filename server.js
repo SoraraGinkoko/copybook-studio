@@ -5,6 +5,7 @@ const path = require('path');
 const { GlyphDatabase } = require('./lib/glyphdb');
 const { buildLayout, DEFAULTS } = require('./lib/layout');
 const { renderPdf } = require('./lib/pdf');
+const prefs = require('./lib/prefs');
 
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -102,10 +103,37 @@ const server = http.createServer(async (req, res) => {
   const p = decodeURIComponent(url.pathname);
 
   try {
-    if (p === '/') return serveFile(res, req, path.join(PUBLIC, 'index.html'), { immutable: true });
+    // 前端文件一律 ETag 复验：改了 app.js / index.html 刷新就能看到，不会被缓存挡住
+    if (p === '/') return serveFile(res, req, path.join(PUBLIC, 'index.html'));
 
     if (p === '/api/stats') {
       return send(res, 200, JSON.stringify(db.stats()));
+    }
+
+    // 常用字：按字频排序，只返回字库里真有的字，供「优先练常用字」用
+    if (p === '/api/common') {
+      const n = Math.max(1, Math.min(2000, Number(url.searchParams.get('n')) || 200));
+      return send(res, 200, JSON.stringify(db.commonChars(n)));
+    }
+
+    // 某个字的全部版本，供变体选择面板用
+    if (p === '/api/variants') {
+      const char = url.searchParams.get('char') || '';
+      if (!char) return send(res, 400, JSON.stringify({ error: 'missing char' }));
+      return send(res, 200, JSON.stringify(db.variants(char)));
+    }
+
+    // 记录偏好：prefer=指定用哪一版，disable=永久排除某一版
+    if (p === '/api/prefs' && req.method === 'POST') {
+      const body = await readBody(req);   // readBody 已经解析成对象，不要再 JSON.parse
+      if (body.action === 'prefer') {
+        prefs.setPreferred(body.char, body.id == null ? null : Number(body.id));
+      } else if (body.action === 'disable') {
+        prefs.setDisabled(Number(body.id), !!body.on);
+      } else {
+        return send(res, 400, JSON.stringify({ error: 'unknown action' }));
+      }
+      return send(res, 200, JSON.stringify(prefs.snapshot()));
     }
 
     if (p === '/api/layout' && req.method === 'POST') {
@@ -144,7 +172,7 @@ const server = http.createServer(async (req, res) => {
 
     // 静态资源
     const file = path.join(PUBLIC, p.replace(/^\/+/, ''));
-    if (file.startsWith(PUBLIC)) return serveFile(res, req, file, { immutable: true });
+    if (file.startsWith(PUBLIC)) return serveFile(res, req, file);
 
     return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
   } catch (err) {
