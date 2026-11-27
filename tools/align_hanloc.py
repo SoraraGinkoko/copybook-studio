@@ -20,6 +20,8 @@ def main():
     ap.add_argument("--text", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--band", type=int, default=0, help="位置带宽度（0=不限制）")
+    ap.add_argument("--min-ratio", type=float, default=0.45,
+                    help="小于中位字高这个比例的框直接丢弃（过滤水印小字）")
     args = ap.parse_args()
 
     text = open(args.text, encoding="utf-8").read().strip()
@@ -36,6 +38,20 @@ def main():
                     "page": pi, "crop": os.path.join(d, "crops", gid + ".png"),
                     "ocr": g.get("char") or "", "quad": g.get("quad"),
                 })
+
+    # 先按尺寸过滤：水印小字通常只有正文的 1/5，留着会被当成正文匹配
+    if boxes and args.min_ratio > 0:
+        def side(b):
+            q = b.get("quad") or []
+            if not q:
+                return 0
+            xs = [p[0] for p in q]; ys = [p[1] for p in q]
+            return max(max(xs) - min(xs), max(ys) - min(ys))
+        sides = sorted(side(b) for b in boxes)
+        med = sides[len(sides) // 2]
+        before = len(boxes)
+        boxes = [b for b in boxes if side(b) >= med * args.min_ratio]
+        print(f"尺寸过滤：中位 {med}px，丢弃 {before - len(boxes)} 个过小的框")
 
     n, m = len(boxes), len(text)
     print(f"框 {n} 个，释文 {m} 字")

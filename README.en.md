@@ -37,11 +37,12 @@ Preview: open <http://127.0.0.1:5180> after starting the server.
 |---|---|---|---|
 | *Ode to the Goddess of the Luo River* (Palace Museum, Beijing) | Running | 802 | 1 |
 | *Record of the Zhizhai Studio* (Shanghai Museum) | Running | 678 | 2 |
+| *Former and Latter Odes on the Red Cliff* (National Palace Museum, Taipei) | Running | 920 | 2.5 |
 | *Returning Home* (*Gui Qu Lai Ci*) | Running | 530 | 3 |
 | *Ten Letters* (letters 2–7, Shanghai Museum) | Running | 531 | 4 |
 | *Thousand Character Classic* (Palace Museum, Beijing) | Regular | 1000 | 5 |
 | HCSU Zhao Mengfu regular script (rubbings) | Regular | 90 | 6 |
-| **Total** | | **3,631 glyphs / 1,494 characters** | |
+| **Total** | | **4,551 glyphs / 1,620 characters** | |
 
 ### Selection order
 
@@ -63,8 +64,8 @@ Against the *Table of 3,500 Common Chinese Characters* and a 600 M-character cor
 
 | Metric | Value |
 |---|---|
-| Frequency-weighted coverage | **73.9%** |
-| Distinct characters covered | 1,494 |
+| Frequency-weighted coverage | **75.8%** |
+| Distinct characters covered | 1,620 |
 
 Writing modern vernacular still leaves gaps — roughly two or three blank cells per ten characters. Every missing character is a modern function word (这, 你, 么, 们, 什, 些, 她, 把, 怎 …): classical calligraphers simply never wrote them. That is a **register boundary**, not a data-volume problem, and it applies to any historical figure.
 
