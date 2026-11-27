@@ -38,7 +38,43 @@ function cleanupPid() {
 const db = new GlyphDatabase();
 
 // 每次重新生成字库都会变；前端拿它做图片 URL 的缓存键
-const BUILD = String(Math.floor(fs.statSync(path.join(DATA, 'glyphs.db')).mtimeMs));
+const BUILD = (() => {
+  for (const f of ['library.db', 'glyphs.db']) {
+    const p = path.join(DATA, f);
+    if (fs.existsSync(p)) return String(Math.floor(fs.statSync(p).mtimeMs));
+  }
+  return '0';
+})();
+
+// 前端资源版本：index.html / app.js / style.css 任意一个改动都会变，
+// 页面里的 /app.js /style.css 会自动带上它，浏览器不会吃到旧文件
+const ASSET_V = ['index.html', 'app.js', 'style.css']
+  .map((f) => {
+    try {
+      const st = fs.statSync(path.join(PUBLIC, f));
+      return `${st.size}x${Math.floor(st.mtimeMs)}`;
+    } catch {
+      return '0';
+    }
+  })
+  .join('-');
+
+// 直接吐渲染过的首页：把资源地址替换成带版本号的，彻底绕开浏览器缓存
+function serveIndex(res) {
+  fs.readFile(path.join(PUBLIC, 'index.html'), 'utf8', (err, html) => {
+    if (err) return send(res, 500, 'index.html 读取失败', 'text/plain; charset=utf-8');
+    const out = html
+      .replace('/style.css', `/style.css?v=${ASSET_V}`)
+      .replace('/app.js', `/app.js?v=${ASSET_V}`);
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      // HTML 一律不缓存，否则改了前端用户永远看不到
+      'Cache-Control': 'no-store, must-revalidate',
+      'Content-Length': Buffer.byteLength(out),
+    });
+    res.end(out);
+  });
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -104,7 +140,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // 前端文件一律 ETag 复验：改了 app.js / index.html 刷新就能看到，不会被缓存挡住
-    if (p === '/') return serveFile(res, req, path.join(PUBLIC, 'index.html'));
+    if (p === '/') return serveIndex(res);
 
     if (p === '/api/stats') {
       return send(res, 200, JSON.stringify(db.stats()));

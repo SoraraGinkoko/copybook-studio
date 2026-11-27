@@ -72,7 +72,7 @@ $('loadCommon').addEventListener('click', async () => {
     const r = await fetch(`/api/common?n=${n}`).then((x) => x.json());
     $('text').value = r.chars;
     btn.textContent = `已载入 ${r.found} 字`;
-    if (state.layout) generate();
+    if (state.layout) generate({ keepPage: true });
   } catch (err) {
     btn.textContent = '加载失败';
   } finally {
@@ -204,14 +204,14 @@ async function openVariants(char) {
       e.stopPropagation();
       await postPrefs({ action: 'disable', id: it.id, on: !it.disabled });
       openVariants(char);
-      if (state.layout) generate();
+      if (state.layout) generate({ keepPage: true });
     });
     card.appendChild(x);
 
     card.addEventListener('click', async () => {
       await postPrefs({ action: 'prefer', char, id: it.id });
       openVariants(char);
-      if (state.layout) generate();
+      if (state.layout) generate({ keepPage: true });
     });
 
     grid.appendChild(card);
@@ -230,7 +230,7 @@ $('clearPrefer').addEventListener('click', async () => {
   if (!variantChar) return;
   await postPrefs({ action: 'prefer', char: variantChar, id: null });
   openVariants(variantChar);
-  if (state.layout) generate();
+  if (state.layout) generate({ keepPage: true });
 });
 
 // 手动查看某个字的版本
@@ -272,8 +272,10 @@ function renderStat(layout) {
 }
 
 // ---------- 生成 ----------
-async function generate() {
+// keepPage=true 时停在当前页（换某字的版本、改排版细节时不该被踢回第一页）
+async function generate({ keepPage = false } = {}) {
   const btn = $('generate');
+  const prevPage = state.page;
   btn.disabled = true;
   btn.textContent = '生成中…';
   try {
@@ -284,7 +286,7 @@ async function generate() {
     });
     if (!res.ok) throw new Error(await res.text());
     state.layout = await res.json();
-    state.page = 0;
+    state.page = keepPage ? Math.min(prevPage, Math.max(0, state.layout.pages - 1)) : 0;
     renderPage();
     renderMissing(state.layout);
     renderStat(state.layout);
@@ -323,7 +325,7 @@ async function exportPdf() {
   }
 }
 
-$('generate').addEventListener('click', generate);
+$('generate').addEventListener('click', () => generate({ keepPage: false }));
 $('export').addEventListener('click', exportPdf);
 $('prevPage').addEventListener('click', () => { if (state.page > 0) { state.page--; renderPage(); } });
 $('nextPage').addEventListener('click', () => {
@@ -348,12 +350,12 @@ function applyFontValue(value) {
 
 $('font').addEventListener('change', (e) => {
   applyFontValue(e.target.value);
-  if (state.layout) generate();
+  if (state.layout) generate({ keepPage: true });
 });
 
 $('kaiFallback').addEventListener('change', (e) => {
   state.options.kaiFallback = e.target.checked;
-  if (state.layout) generate();
+  if (state.layout) generate({ keepPage: true });
 });
 
 async function loadFonts() {
