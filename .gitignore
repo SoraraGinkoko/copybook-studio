@@ -21,5 +21,6 @@ Thumbs.db
 # 旧数据库（已被 library.db 取代）
 data/glyphs.db
 
-# 个人设置（各人不同，故意不进仓库）
+# 个人设置与选择（各人不同，故意不进仓库）
 data/settings.json
+data/prefs.json

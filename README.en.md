@@ -31,6 +31,43 @@ Preview: open <http://127.0.0.1:5180> after starting the server.
 
 ---
 
+### Glyph editor (erase noise)
+
+Scans bring seals, watermarks and fragments of the neighbouring character. Those should be fixable, not just excludable:
+
+**Click a glyph in the preview → variant panel → the ✎ on a thumbnail** opens the editor:
+
+- Drag with the left button to erase ink
+- Brush 4–48 px, 25-step undo
+- On save the glyph is **re-fitted automatically**: cropped to the ink bounds → centred → 80% of the canvas, matching the other 4,519 glyphs
+- Edited versions are tagged "已编辑" and can be **reverted to the original** at any time
+
+**Erase only, never draw.** Painting strokes would be forging the calligrapher — a damaged glyph stays blank or gets a better scan.
+
+Edits live in `data/manual/` as an overlay and are **never written into library.db** (a rebuild `rmSync`s the whole database). The original file is untouched.
+
+### Remembered settings
+
+Your layout settings and the last text you typed are restored automatically next time:
+
+```
+practice mode · grid · cell size · cells per row · chars per line · page size
+font filter · regular-script fallback · common-character count · last text
+```
+
+- Saved 500 ms after any change; saved immediately when you click **生成字帖**
+- Stored in `data/settings.json` (server side — clearing browser cache does not lose it)
+- **恢复默认** resets to 18 mm / 7 cells / mi-grid / copy mode
+
+### What travels with the repo
+
+| File | In repo | Why |
+|---|---|---|
+| `data/blacklist.json` | ✅ | Known-bad crops (seals, merged glyphs). A data fix, useful to everyone |
+| `data/prefs.json` | ❌ | Which version *you* prefer. Personal taste |
+| `data/settings.json` | ❌ | Your layout habits |
+| `data/manual/` | ✅ | Manually cleaned glyph copies |
+
 ## 1. Bundled library (Zhao Mengfu)
 
 | Work | Script | Glyphs | Priority |
