@@ -18,6 +18,91 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
+// ---------- 设置记忆（存服务端 data/settings.json，清缓存/换浏览器都不丢） ----------
+let persistTimer = null;
+
+function collectSettings() {
+  return {
+    options: { ...state.options },
+    text: $('text').value,
+    fontValue: $('font').value || 'auto',
+    commonN: Number($('commonN').value) || 100,
+  };
+}
+
+/** 改动后 500ms 防抖再写；点「生成字帖」时用 immediate=true 立刻写 */
+function persistSettings(immediate = false) {
+  if (!immediate) {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => persistSettings(true), 500);
+    return;
+  }
+  clearTimeout(persistTimer);
+  fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(collectSettings()),
+  }).catch(() => { /* 写不了不影响出帖 */ });
+}
+
+async function fetchSettings() {
+  try {
+    const r = await fetch('/api/settings').then((x) => x.json());
+    return r.settings || null;
+  } catch {
+    return null;
+  }
+}
+
+/** 把读到的设置回填到控件上（不触发事件，避免互相覆盖） */
+function applySettings(s) {
+  if (!s) return;
+  if (s.options && typeof s.options === 'object') Object.assign(state.options, s.options);
+  if (typeof s.text === 'string' && s.text.trim()) $('text').value = s.text;
+  if (s.commonN) $('commonN').value = s.commonN;
+
+  // 分段控件高亮
+  for (const [id, key] of [['mode', 'mode'], ['grid', 'grid'], ['direction', 'direction']]) {
+    const box = $(id);
+    if (!box) continue;
+    for (const b of box.children) b.classList.toggle('on', b.dataset.value === state.options[key]);
+  }
+  // 滑块与数值
+  $('cellMM').value = state.options.cellMM;
+  $('cellVal').textContent = `${state.options.cellMM} mm`;
+  $('copyCols').value = state.options.copyCols;
+  $('copyColsVal').textContent = state.options.copyCols;
+  $('perLine').value = state.options.perLine;
+  $('perLineVal').textContent = state.options.perLine;
+  // 复选与下拉
+  $('kaiFallback').checked = state.options.kaiFallback !== false;
+  $('pageSize').value = state.options.pageSize || 'A4';
+
+  syncModeFields();
+}
+
+/** 恢复默认设置：内置 DEFAULTS 的那一套 */
+function resetSettings() {
+  Object.assign(state.options, {
+    mode: 'copy',
+    copyCols: 7,
+    direction: 'vertical',
+    grid: 'mi',
+    cellMM: 18,
+    perLine: 4,
+    pageSize: 'A4',
+    script: '',
+    work: '',
+    kaiFallback: true,
+  });
+  $('font').value = 'auto';
+  applyFontValue('auto');
+  applySettings({ options: state.options, commonN: 100 });
+  persistSettings(true);
+  if (state.layout) generate({ keepPage: false });
+  else generate({ keepPage: false });
+}
+
 // ---------- 分段控件 ----------
 function bindSegmented(id, key) {
   const box = $(id);
@@ -26,6 +111,7 @@ function bindSegmented(id, key) {
     if (!btn) return;
     [...box.children].forEach((b) => b.classList.toggle('on', b === btn));
     state.options[key] = btn.dataset.value;
+    persistSettings();
   });
 }
 bindSegmented('direction', 'direction');
@@ -48,20 +134,26 @@ $('mode').addEventListener('click', syncModeFields);
 $('cellMM').addEventListener('input', (e) => {
   state.options.cellMM = Number(e.target.value);
   $('cellVal').textContent = `${e.target.value} mm`;
+  persistSettings();
 });
 $('copyCols').addEventListener('input', (e) => {
   state.options.copyCols = Number(e.target.value);
   $('copyColsVal').textContent = e.target.value;
+  persistSettings();
 });
 $('perLine').addEventListener('input', (e) => {
   state.options.perLine = Number(e.target.value);
   $('perLineVal').textContent = e.target.value;
+  persistSettings();
 });
 $('pageSize').addEventListener('change', (e) => {
   state.options.pageSize = e.target.value;
+  persistSettings();
 });
 
 // 载入常用字：按字频排序，只取字库里真有的字
+$('text').addEventListener('input', () => persistSettings());
+
 $('loadCommon').addEventListener('click', async () => {
   const n = Math.max(1, Number($('commonN').value) || 100);
   const btn = $('loadCommon');
@@ -382,6 +474,13 @@ $('cancelEdit').addEventListener('click', () => {
   $('editor').hidden = true;
 });
 
+
+$('resetSettings').addEventListener('click', () => {
+  resetSettings();
+  $('saveState').textContent = '已恢复默认设置';
+  setTimeout(() => { $('saveState').textContent = '设置会自动记住'; }, 1800);
+});
+
 async function postPrefs(body) {  return fetch('/api/prefs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -449,6 +548,7 @@ async function generate({ keepPage = false } = {}) {
     });
     if (!res.ok) throw new Error(await res.text());
     state.layout = await res.json();
+    persistSettings(true);   // 出帖时立刻记住这次设置与文字
     state.page = keepPage ? Math.min(prevPage, Math.max(0, state.layout.pages - 1)) : 0;
     renderPage();
     renderMissing(state.layout);
@@ -546,10 +646,21 @@ async function loadFonts() {
   $('fontHint').textContent = '每种字体只覆盖它自己出现过的字；没有的字留空，不混用别的字体。';
 }
 
-// 打开页面：先取字体列表，再按默认设置生成一次
-loadFonts()
-  .catch(() => {
+// 打开页面：字体列表 → 读上次设置 → 回填控件 → 生成一次
+(async () => {
+  await loadFonts().catch(() => {
     $('font').innerHTML = '<option value="script:楷书">楷书 · 全部</option>';
-  })
-  .finally(generate);
+  });
+
+  const saved = await fetchSettings();
+  if (saved) {
+    applySettings(saved);
+    // 字体下拉要在列表填好之后再设，否则设不进去
+    if (saved.fontValue && [...$('font').options].some((o) => o.value === saved.fontValue)) {
+      $('font').value = saved.fontValue;
+      applyFontValue(saved.fontValue);
+    }
+  }
+  await generate({ keepPage: false });
+})();
 

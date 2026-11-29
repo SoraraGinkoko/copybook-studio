@@ -15,9 +15,11 @@ __pycache__/
 Thumbs.db
 .DS_Store
 
-# npm ����
+# npm 缓存
 .npm-cache/
 
-# �����ݿ⣨�ѱ� library.db ȡ����
+# 旧数据库（已被 library.db 取代）
 data/glyphs.db
-_data_backup_glyphs/
+
+# 个人设置（各人不同，故意不进仓库）
+data/settings.json

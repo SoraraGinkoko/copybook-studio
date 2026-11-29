@@ -11,6 +11,7 @@ const manual = require('./lib/manual');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
+const SETTINGS_PATH = path.join(DATA, 'settings.json');
 const PID_FILE = path.join(ROOT, '.server.pid');
 const PORT = Number(process.env.PORT || 5180);
 
@@ -151,6 +152,35 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/common') {
       const n = Math.max(1, Math.min(2000, Number(url.searchParams.get('n')) || 200));
       return send(res, 200, JSON.stringify(db.commonChars(n)));
+    }
+
+    // 用户上次的字帖设置（排版参数 + 上次输入的文字），存在 data/settings.json
+    if (p === '/api/settings') {
+      if (req.method === 'GET') {
+        let s = null;
+        try {
+          s = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'));
+        } catch {
+          s = null;   // 第一次用、或文件坏了，都当没有设置
+        }
+        return send(res, 200, JSON.stringify({ settings: s }));
+      }
+      if (req.method === 'POST') {
+        const body = await readBody(req);
+        const payload = {
+          options: body.options && typeof body.options === 'object' ? body.options : {},
+          text: typeof body.text === 'string' ? body.text.slice(0, 20000) : '',
+          fontValue: typeof body.fontValue === 'string' ? body.fontValue : 'auto',
+          commonN: Math.max(1, Math.min(2000, Number(body.commonN) || 100)),
+          savedAt: new Date().toISOString(),
+        };
+        try {
+          fs.writeFileSync(SETTINGS_PATH, JSON.stringify(payload, null, 1), 'utf8');
+        } catch (e) {
+          return send(res, 500, JSON.stringify({ error: '写入设置失败: ' + e.message }));
+        }
+        return send(res, 200, JSON.stringify({ ok: true }));
+      }
     }
 
     // 某个字的全部版本，供变体选择面板用
