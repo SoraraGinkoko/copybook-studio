@@ -192,8 +192,20 @@ async function openVariants(char) {
 
     const tag = document.createElement('span');
     tag.className = 'vtag';
-    tag.textContent = it.work;
+    tag.textContent = it.edited ? `${it.work} · 已编辑` : it.work;
     card.appendChild(tag);
+
+    // ✎ 编辑这一版：擦掉印章/水印/邻字残笔
+    const pen = document.createElement('button');
+    pen.className = 'vpen';
+    pen.type = 'button';
+    pen.textContent = '✎';
+    pen.title = '编辑这一版（擦除噪点）';
+    pen.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openEditor(it);
+    });
+    card.appendChild(pen);
 
     const x = document.createElement('button');
     x.className = 'vx';
@@ -218,8 +230,159 @@ async function openVariants(char) {
   }
 }
 
-async function postPrefs(body) {
-  return fetch('/api/prefs', {
+// ---------- 字形编辑器（只擦不补） ----------
+const editor = { item: null, canvas: null, ctx: null, drawing: false, undo: [] };
+
+function openEditor(item) {
+  editor.item = item;
+  editor.undo = [];
+  const cv = $('editCanvas');
+  editor.canvas = cv;
+  editor.ctx = cv.getContext('2d');
+  $('editor').hidden = false;
+  $('editChar').textContent = item.char;
+  $('editSrc').textContent = `${item.work}${item.page ? ` · 第 ${item.page} 页` : ''}${item.edited ? ' · 已编辑' : ''}`;
+  $('revertGlyph').hidden = !item.edited;
+
+  const img = new Image();
+  img.onload = () => {
+    editor.ctx.clearRect(0, 0, cv.width, cv.height);
+    editor.ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    editor.undo = [editor.ctx.getImageData(0, 0, cv.width, cv.height)];
+  };
+  img.src = `/${item.image}?t=${Date.now()}`;
+}
+
+function snapEdit() {
+  const d = editor.ctx.getImageData(0, 0, editor.canvas.width, editor.canvas.height);
+  editor.undo.push(d);
+  if (editor.undo.length > 25) editor.undo.shift();
+}
+
+function canvasPos(e) {
+  const r = editor.canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (editor.canvas.width / r.width),
+    y: (e.clientY - r.top) * (editor.canvas.height / r.height),
+  };
+}
+
+function eraseAt(x, y) {
+  const ctx = editor.ctx;
+  const radius = Number($('brushSize').value) / 2;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+$('brushSize').addEventListener('input', (e) => {
+  $('brushVal').textContent = e.target.value;
+});
+
+$('editCanvas').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  editor.drawing = true;
+  editor.canvas.setPointerCapture(e.pointerId);
+  snapEdit();
+  const { x, y } = canvasPos(e);
+  eraseAt(x, y);
+});
+$('editCanvas').addEventListener('pointermove', (e) => {
+  if (!editor.drawing) return;
+  const { x, y } = canvasPos(e);
+  eraseAt(x, y);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
+  $('editCanvas').addEventListener(ev, () => { editor.drawing = false; })
+);
+
+$('undoEdit').addEventListener('click', () => {
+  if (editor.undo.length <= 1) return;
+  editor.undo.pop();
+  editor.ctx.putImageData(editor.undo[editor.undo.length - 1], 0, 0);
+});
+
+// 保存前重排：裁到墨迹边界 → 居中 → 占画布 80%，与全库规格一致
+function normalizeCanvas(src) {
+  const S = src.width;
+  const FILL = 0.8;
+  const d = src.getContext('2d').getImageData(0, 0, S, S).data;
+  let minX = 1e9;
+  let minY = 1e9;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      if (d[(y * S + x) * 4 + 3] > 40) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return null;
+
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  const scale = (S * FILL) / Math.max(w, h);
+  const out = document.createElement('canvas');
+  out.width = S;
+  out.height = S;
+  const octx = out.getContext('2d');
+  octx.drawImage(src, minX, minY, w, h,
+    (S - w * scale) / 2, (S - h * scale) / 2, w * scale, h * scale);
+  return out;
+}
+
+$('saveEdit').addEventListener('click', async () => {
+  if (!editor.item) return;
+  const norm = normalizeCanvas(editor.canvas);
+  if (!norm) {
+    alert('这个字已经没有墨迹了，不能保存。点「取消」退出。');
+    return;
+  }
+  const btn = $('saveEdit');
+  btn.disabled = true;
+  btn.textContent = '保存中…';
+  try {
+    const r = await fetch('/api/glyph/edit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: editor.item.sourceImage, png: norm.toDataURL('image/png') }),
+    }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error || '未知错误');
+    $('editor').hidden = true;
+    openVariants(editor.item.char);
+    if (state.layout) generate({ keepPage: true });
+  } catch (err) {
+    alert('保存失败：' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '保存';
+  }
+});
+
+$('revertGlyph').addEventListener('click', async () => {
+  if (!editor.item) return;
+  await fetch('/api/glyph/revert', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image: editor.item.sourceImage }),
+  });
+  $('editor').hidden = true;
+  openVariants(editor.item.char);
+  if (state.layout) generate({ keepPage: true });
+});
+
+$('cancelEdit').addEventListener('click', () => {
+  $('editor').hidden = true;
+});
+
+async function postPrefs(body) {  return fetch('/api/prefs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

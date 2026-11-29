@@ -131,6 +131,30 @@
     </div>
   </main>
 </div>
+
+<!-- 字形编辑器：擦掉印章、水印、邻字残笔 -->
+<div class="editor" id="editor" hidden>
+  <div class="editor-panel">
+    <header>
+      <h3>编辑「<span id="editChar"></span>」</h3>
+      <span class="val" id="editSrc"></span>
+    </header>
+    <div class="editor-stage">
+      <canvas id="editCanvas" width="256" height="256"></canvas>
+    </div>
+    <div class="editor-tools">
+      <label>笔刷 <input id="brushSize" type="range" min="4" max="48" step="1" value="14" /><span class="val" id="brushVal">14</span></label>
+      <button id="undoEdit" class="mini" type="button">撤销</button>
+      <button id="revertGlyph" class="mini" type="button" hidden>还原原图</button>
+    </div>
+    <p class="hint">按住鼠标左键涂抹要擦掉的墨。只管擦，不要补笔——补笔等于伪造真迹。保存时会自动重新居中。</p>
+    <div class="actions">
+      <button id="saveEdit" class="primary" type="button">保存</button>
+      <button id="cancelEdit" class="ghost" type="button">取消</button>
+    </div>
+  </div>
+</div>
+
 <script src="/app.js"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@ const { GlyphDatabase } = require('./lib/glyphdb');
 const { buildLayout, DEFAULTS } = require('./lib/layout');
 const { renderPdf } = require('./lib/pdf');
 const prefs = require('./lib/prefs');
+const manual = require('./lib/manual');
 
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -172,6 +173,34 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, JSON.stringify(prefs.snapshot()));
     }
 
+    // 手动编辑字形：前端擦完噪点后回传 dataURL，存成覆盖层副本（原图不动）
+    if (p === '/api/glyph/edit' && req.method === 'POST') {
+      const body = await readBody(req);
+      const image = String(body.image || '');
+      const m = /^data:image\/png;base64,(.+)$/.exec(String(body.png || ''));
+      if (!image || !m) return send(res, 400, JSON.stringify({ error: '参数缺失' }));
+
+      // 只允许编辑 data/glyphs 下真实存在的图，防止路径穿越
+      const glyphRoot = path.join(DATA, 'glyphs');
+      const abs = path.resolve(path.join(DATA, image));
+      if (!abs.startsWith(glyphRoot) || !fs.existsSync(abs)) {
+        return send(res, 400, JSON.stringify({ error: '原图不存在或路径非法' }));
+      }
+      const buf = Buffer.from(m[1], 'base64');
+      if (buf.length > 1.9 * 1024 * 1024) {
+        return send(res, 413, JSON.stringify({ error: '图片过大' }));
+      }
+      const saved = manual.save(image, buf);
+      return send(res, 200, JSON.stringify({ ok: true, file: saved }));
+    }
+
+    // 还原：删掉覆盖层副本，用回原图
+    if (p === '/api/glyph/revert' && req.method === 'POST') {
+      const body = await readBody(req);
+      const ok = manual.revert(String(body.image || ''));
+      return send(res, 200, JSON.stringify({ ok }));
+    }
+
     if (p === '/api/layout' && req.method === 'POST') {
       const body = await readBody(req);
       const layout = buildLayout(body.text || '', body.options || {}, db);
@@ -200,7 +229,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 字形图片（每回复验，换图后立刻生效）
-    if (p.startsWith('/glyphs/')) {
+    if (p.startsWith('/glyphs/') || p.startsWith('/manual/')) {
       const file = path.join(DATA, p.replace(/^\/+/, ''));
       if (!file.startsWith(DATA)) return send(res, 403, 'forbidden', 'text/plain');
       return serveFile(res, req, file);
