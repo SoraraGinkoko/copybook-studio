@@ -31,6 +31,22 @@ Preview: open <http://127.0.0.1:5180> after starting the server.
 
 ---
 
+### Cell size and line weight
+
+**Auto-fit (on by default)**: you pick the number of cells per row; the cell size is derived from the page so the grid fills the width exactly.
+
+```
+A4 usable width 183 mm
+7 cells  → 26.2 mm each, full width      9 rows per page
+10 cells → 18.3 mm each, full width     14 rows per page
+```
+
+Turn auto-fit off to set the size yourself (10–90 mm) — useful when matching a printed copybook or ruled paper. In auto mode the slider is disabled and shows the computed value ("26.2 mm · auto").
+
+For the full-page mode the rule mirrors this: horizontal fits the width by chars-per-row, vertical fits the height by chars-per-column.
+
+**Line weight**: one slider (0.2–1.6 pt, default 0.6) controls the **outer border**; the inner cross follows at 0.67× and the mi-grid diagonals at 0.58×. The hierarchy is fixed, so you cannot end up with inner lines heavier than the border.
+
 ### Glyph editor (erase noise)
 
 Scans bring seals, watermarks and fragments of the neighbouring character. Those should be fixable, not just excludable:

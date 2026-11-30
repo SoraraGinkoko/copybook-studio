@@ -5,7 +5,9 @@ const state = {
     copyCols: 7,
     direction: 'vertical',
     grid: 'mi',
+    autoFit: true,
     cellMM: 18,
+    lineWidth: 0.6,
     perLine: 4,
     pageSize: 'A4',
     script: '',
@@ -77,6 +79,12 @@ function applySettings(s) {
   // 复选与下拉
   $('kaiFallback').checked = state.options.kaiFallback !== false;
   $('pageSize').value = state.options.pageSize || 'A4';
+  if ($('autoFit')) $('autoFit').checked = state.options.autoFit !== false;
+  if ($('lineWidth')) {
+    $('lineWidth').value = state.options.lineWidth || 0.6;
+    $('lineWidthVal').textContent = `${Number(state.options.lineWidth || 0.6).toFixed(1)} pt`;
+  }
+  if (typeof syncAutoFit === 'function') syncAutoFit();
 
   syncModeFields();
 }
@@ -88,7 +96,9 @@ function resetSettings() {
     copyCols: 7,
     direction: 'vertical',
     grid: 'mi',
+    autoFit: true,
     cellMM: 18,
+    lineWidth: 0.6,
     perLine: 4,
     pageSize: 'A4',
     script: '',
@@ -146,6 +156,33 @@ $('perLine').addEventListener('input', (e) => {
   $('perLineVal').textContent = e.target.value;
   persistSettings();
 });
+
+$('autoFit').addEventListener('change', (e) => {
+  state.options.autoFit = e.target.checked;
+  syncAutoFit();
+  persistSettings();
+  if (state.layout) generate({ keepPage: true });
+});
+$('lineWidth').addEventListener('input', (e) => {
+  state.options.lineWidth = Number(e.target.value);
+  $('lineWidthVal').textContent = `${Number(e.target.value).toFixed(1)} pt`;
+  persistSettings();
+  if (state.layout) generate({ keepPage: true });
+});
+
+// 自动铺满时禁用手动尺寸滑块，并把算出来的值显示出来
+function syncAutoFit() {
+  const auto = state.options.autoFit !== false;
+  $('cellMM').disabled = auto;
+  $('cellMMField').style.opacity = auto ? .55 : 1;
+  $('autoFitHint').textContent = auto
+    ? '按列数反算格子大小，正好铺满页宽，不用再试。'
+    : '手动模式：格子大小由下面的滑块决定。';
+  $('cellVal').textContent = auto && state.layout
+    ? `${state.layout.grid.cellMM.toFixed(1)} mm · 自动`
+    : `${state.options.cellMM} mm`;
+}
+
 $('pageSize').addEventListener('change', (e) => {
   state.options.pageSize = e.target.value;
   persistSettings();
@@ -171,6 +208,23 @@ $('loadCommon').addEventListener('click', async () => {
     setTimeout(() => { btn.textContent = label; btn.disabled = false; }, 1200);
   }
 });
+
+
+// 按当前格子尺寸与线宽生成格线 data URI：viewBox 100 单位 = 一个格子
+function gridDataUri(type, cellPt, lw) {
+  if (type === 'none') return 'none';
+  const sw = (lw / cellPt) * 100;          // 线宽换算到 viewBox 单位
+  const outer = sw.toFixed(2);
+  const inner = (sw * 0.67).toFixed(2);
+  const diag = (sw * 0.58).toFixed(2);
+  const cross = `%3Cline x1='50' y1='0' x2='50' y2='100' stroke='%23d3cabb' stroke-width='${inner}' stroke-dasharray='1.4 3'/%3E%3Cline x1='0' y1='50' x2='100' y2='50' stroke='%23d3cabb' stroke-width='${inner}' stroke-dasharray='1.4 3'/%3E`;
+  const diagonals = type === 'mi'
+    ? `%3Cline x1='0' y1='0' x2='100' y2='100' stroke='%23ddd5c8' stroke-width='${diag}' stroke-dasharray='1.2 3.6'/%3E%3Cline x1='0' y1='100' x2='100' y2='0' stroke='%23ddd5c8' stroke-width='${diag}' stroke-dasharray='1.2 3.6'/%3E`
+    : '';
+  const rect = `%3Crect x='0.4' y='0.4' width='99.2' height='99.2' fill='none' stroke='%23b8ac9a' stroke-width='${outer}' stroke-dasharray='3 2.4'/%3E`;
+  const svg = `%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E${rect}${cross}${diagonals}%3C/svg%3E`;
+  return `url(\"data:image/svg+xml,${svg}\")`;
+}
 
 // ---------- 预览 ----------
 function paperSizePx(page) {
@@ -198,11 +252,13 @@ function renderPage() {
   const sx = w / layout.page.width;
   const sy = h / layout.page.height;
 
-  // 整页网格（缺字处也留格）
+  // 整页网格（缺字处也留格）；线宽与格子尺寸每帧重算
+  const gridBg = gridDataUri(layout.grid.type, layout.grid.cell, layout.lineWidth || 0.6);
   if (layout.grid.type !== 'none' && layout.grid.rects) {
     for (const rect of layout.grid.rects) {
       const g = document.createElement('div');
-      g.className = `cell grid-${layout.grid.type}`;
+      g.className = 'cell grid-dynamic';
+      g.style.backgroundImage = gridBg;
       g.style.left = `${rect.x * sx}px`;
       g.style.top = `${(layout.page.height - rect.y - rect.h) * sy}px`;
       g.style.width = `${rect.w * sx}px`;
@@ -554,6 +610,7 @@ async function generate({ keepPage = false } = {}) {
     renderMissing(state.layout);
     renderStat(state.layout);
     $('export').disabled = state.layout.cells.length === 0;
+    if (typeof syncAutoFit === 'function') syncAutoFit();
   } catch (err) {
     alert('生成失败：' + err.message);
   } finally {

@@ -69,9 +69,23 @@
     </section>
 
     <section class="field">
-      <label>字号 <span class="val" id="cellVal">18 mm</span></label>
+      <label class="check">
+        <input type="checkbox" id="autoFit" checked />
+        <span>自动铺满（定格数，格子大小自动算）</span>
+      </label>
+      <p class="hint" id="autoFitHint">按列数反算格子大小，正好铺满页宽，不用再试。</p>
+    </section>
+
+    <section class="field" id="cellMMField">
+      <label>格子大小 <span class="val" id="cellVal">18 mm</span></label>
       <input type="range" id="cellMM" min="10" max="90" step="1" value="18" />
-      <p class="hint">钢笔练习 15–20mm；毛笔临帖 45–70mm。</p>
+      <p class="hint">钢笔 15–20mm；毛笔 45–70mm。关掉自动铺满后才生效。</p>
+    </section>
+
+    <section class="field">
+      <label>线粗细 <span class="val" id="lineWidthVal">0.6 pt</span></label>
+      <input type="range" id="lineWidth" min="0.2" max="1.6" step="0.1" value="0.6" />
+      <p class="hint">只调外框；内部十字与斜线按 0.67× / 0.58× 跟着变。</p>
     </section>
 
     <section class="field" id="copyColsField">
